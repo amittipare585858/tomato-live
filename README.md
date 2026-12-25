@@ -33,6 +33,10 @@ With `ENABLE_EVAL=true`, `POST /api/eval/actors` creates customers, restaurants 
 
 `GET /api/orders/:id/track` returns `text/event-stream`. It immediately emits an `order` event, then emits on status changes and location pings. Each payload includes status, most recent rider location, and an ETA computed from crow-flight distance at 21 km/h. Connections need the same bearer token as order reads.
 
+## Support AI
+
+When `OPENAI_API_KEY` is configured, `POST /api/support/ask` uses the OpenAI Responses API with `get_order` and `get_latest_rider_location` function tools. The model receives only the resulting records and is instructed not to invent facts. If the key is absent or an API call fails, the endpoint returns the existing deterministic answer based on those same records. `OPENAI_MODEL` defaults to `gpt-4.1-mini`.
+
 ## Deployment handoff
 
 `render.yaml` prepares a Render **Starter** web service with a 1 GB persistent disk at `/var/data`; it does not use Redis/Render Key Value. Set `WEBHOOK_SECRET=whsec_aiopen_r2_test`. Render generates `JWT_SECRET`; the remaining configured variables are `DATABASE_PATH=/var/data/tomato.db`, `ENABLE_EVAL=true`, and `DISPATCH_RADIUS_KM=8`. Render Free cannot attach a persistent disk, so SQLite data does not survive restarts/redeploys on that plan. This workspace has no hosting credentials, so a live deployment URL cannot honestly be provided.
