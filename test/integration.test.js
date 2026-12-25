@@ -39,7 +39,8 @@ test('payment-gated lifecycle dispatches exactly once', async () => {
   const replay=await fetch(`http://127.0.0.1:${port}/api/payments/webhook`,{method:'POST',headers:{'content-type':'application/json','X-Signature':`t=${stamp},v1=${mac}`},body:raw}); assert.equal(replay.status,200); assert.equal((await replay.json()).duplicate,true);
   const forged=await fetch(`http://127.0.0.1:${port}/api/payments/webhook`,{method:'POST',headers:{'content-type':'application/json','X-Signature':`t=${stamp},v1=${'0'.repeat(64)}`},body:raw}); assert.equal(forged.status,400);
   const badToken=await call(`/api/orders/${order.data.id}`,{token:'x.y.z'}); assert.equal(badToken.status,401);
-  const docs=await fetch(`http://127.0.0.1:${port}/docs`); assert.equal(docs.status,200);
+  const docs=await fetch(`http://127.0.0.1:${port}/docs`); assert.equal(docs.status,200); assert.match(await docs.text(),/SwaggerUIBundle/);
+  const spec=await (await fetch(`http://127.0.0.1:${port}/openapi.json`)).json(); assert.equal(spec.openapi,'3.0.3'); assert.ok(spec.paths['/api/orders'].post.parameters.some(p=>p.name==='Idempotency-Key')); assert.ok(spec.paths['/api/payments/webhook'].post.parameters.some(p=>p.name==='X-Signature')); assert.ok(spec.paths['/api/riders/{id}/offers/{offerId}/accept'].post.parameters.some(p=>p.name==='offerId'));
   const sse=await fetch(`http://127.0.0.1:${port}/api/orders/${order.data.id}/track`,{headers:{authorization:`Bearer ${customers[0].token}`}}); assert.equal(sse.headers.get('content-type'),'text/event-stream'); const reader=sse.body.getReader(); const first=await reader.read(); assert.match(new TextDecoder().decode(first.value),/event: order/); await reader.cancel();
 });
 
