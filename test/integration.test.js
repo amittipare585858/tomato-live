@@ -5,10 +5,12 @@ import crypto from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 const port = 3217 + Math.floor(Math.random() * 200);
 const dir = mkdtempSync(path.join(os.tmpdir(), 'tomato-live-'));
-const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT:String(port), DATABASE_PATH:path.join(dir,'test.db'), ENABLE_EVAL:'true' } });
+const dbPath=path.join(dir,'test.db');
+const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT:String(port), DATABASE_PATH:dbPath, ENABLE_EVAL:'true', OFFER_TTL_MS:'2000' } });
 await new Promise((resolve, reject) => { child.stdout.on('data', x => x.includes('listening') && resolve()); child.on('error', reject); setTimeout(()=>reject(new Error('server start timeout')), 5000); });
 test.after(() => child.kill());
 const call = async (path, { method='GET', token, body, headers={} }={}) => {
@@ -18,6 +20,8 @@ const call = async (path, { method='GET', token, body, headers={} }={}) => {
 test('payment-gated lifecycle dispatches exactly once', async () => {
   const actors=await call('/api/eval/actors',{method:'POST',body:{riders:2,restaurants:1,customers:1,near:{lat:28.61,lng:77.2}}});
   assert.equal(actors.status,201); const {riders,restaurants,customers}=actors.data;
+  const location=await call(`/api/riders/${riders[0].id}/location`,{method:'POST',token:riders[0].token,body:{location:{lat:28.6101,lng:77.2001}}}); assert.equal(location.status,202);
+  const missingKey=await call('/api/orders',{method:'POST',token:customers[0].token,body:{restaurant_id:restaurants[0].id,total:1,pickup:{lat:28.61,lng:77.2},dropoff:{lat:28.62,lng:77.21}}}); assert.equal(missingKey.status,400); assert.equal(missingKey.data.error.code,'IDEMPOTENCY_KEY_REQUIRED');
   const create={restaurant_id:restaurants[0].id,total:199,items:[{name:'pizza'}],pickup:{lat:28.61,lng:77.2},dropoff:{lat:28.62,lng:77.21}};
   const order=await call('/api/orders',{method:'POST',token:customers[0].token,body:create,headers:{'Idempotency-Key':'race-safe-key'}});
   assert.equal(order.status,201); assert.equal(order.data.status,'PLACED');
@@ -44,4 +48,13 @@ test('pending offers reserve rider capacity', async () => {
   const makeReady=async()=>{const order=await call('/api/orders',{method:'POST',token:actors.data.customers[0].token,headers:{'Idempotency-Key':crypto.randomUUID()},body:{restaurant_id:actors.data.restaurants[0].id,total:10,pickup:{lat:28.61,lng:77.2},dropoff:{lat:28.62,lng:77.21}}});const event={id:crypto.randomUUID(),type:'payment.succeeded',data:{order_id:order.data.id,amount:10}},raw=JSON.stringify(event),t=Math.floor(Date.now()/1000),v1=crypto.createHmac('sha256','whsec_aiopen_r2_test').update(`${t}.${raw}`).digest('hex');await fetch(`http://127.0.0.1:${port}/api/payments/webhook`,{method:'POST',headers:{'content-type':'application/json','X-Signature':`t=${t},v1=${v1}`},body:raw});await call(`/api/orders/${order.data.id}/status`,{method:'POST',token:actors.data.restaurants[0].token,body:{status:'ACCEPTED'}});await call(`/api/orders/${order.data.id}/status`,{method:'POST',token:actors.data.restaurants[0].token,body:{status:'READY'}})};
   await makeReady(); await makeReady(); await makeReady(); await new Promise(r=>setTimeout(r,1200));
   const offers=await call(`/api/riders/${actors.data.riders[0].id}/offers`,{token:actors.data.riders[0].token}); assert.equal(offers.data.offers.length,1);
+});
+
+test('an expired offer advances to a different rider and locations are indexed', async () => {
+  const actors=await call('/api/eval/actors',{method:'POST',body:{riders:2,restaurants:1,customers:1,rider_capacity:1,near:{lat:28.61,lng:77.2}}});
+  const indexDb=new DatabaseSync(dbPath); assert.ok(indexDb.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rider_geo'").get()); indexDb.close();
+  const order=await call('/api/orders',{method:'POST',token:actors.data.customers[0].token,headers:{'Idempotency-Key':crypto.randomUUID()},body:{restaurant_id:actors.data.restaurants[0].id,total:10,pickup:{lat:28.61,lng:77.2},dropoff:{lat:28.62,lng:77.21}}});
+  const event={id:crypto.randomUUID(),type:'payment.succeeded',data:{order_id:order.data.id,amount:10}},raw=JSON.stringify(event),t=Math.floor(Date.now()/1000),v1=crypto.createHmac('sha256','whsec_aiopen_r2_test').update(`${t}.${raw}`).digest('hex'); await fetch(`http://127.0.0.1:${port}/api/payments/webhook`,{method:'POST',headers:{'content-type':'application/json','X-Signature':`t=${t},v1=${v1}`},body:raw}); await call(`/api/orders/${order.data.id}/status`,{method:'POST',token:actors.data.restaurants[0].token,body:{status:'ACCEPTED'}}); await call(`/api/orders/${order.data.id}/status`,{method:'POST',token:actors.data.restaurants[0].token,body:{status:'READY'}});
+  await new Promise(r=>setTimeout(r,1200)); const initial=await Promise.all(actors.data.riders.map(async r=>({r,offers:(await call(`/api/riders/${r.id}/offers`,{token:r.token})).data.offers}))); const first=initial.find(x=>x.offers.length); assert.ok(first);
+  let next; for(let attempt=0;attempt<16;attempt++){await new Promise(r=>setTimeout(r,500)); const active=(await Promise.all(actors.data.riders.map(async r=>({r,offers:(await call(`/api/riders/${r.id}/offers`,{token:r.token})).data.offers})))).find(x=>x.offers.length); if(active&&active.offers[0].offer_id!==first.offers[0].offer_id){next=active;break}} assert.ok(next,'a replacement offer should be issued'); assert.notEqual(next.r.id,first.r.id);
 });

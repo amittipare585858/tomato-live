@@ -1,6 +1,6 @@
 # Tomato Live
 
-Production-oriented dispatch and live tracking backend for the India AI Open Round 2 backend challenge. It has no external runtime package dependencies and runs on Node 22+ using SQLite WAL for a durable local/single-instance deployment. For horizontal production deployment, place the same transactional schema on PostgreSQL and use a shared queue/Redis GEO adapter; SQLite is deliberately a simple deployable default.
+Production-oriented dispatch and live tracking backend for the India AI Open Round 2 backend challenge. It has no external runtime package dependencies and runs on Node 22+ using SQLite WAL, including an SQLite R-tree index for rider bounding-box lookups. This is a durable single-instance deployment; horizontal production deployment needs PostgreSQL plus a shared queue/location store.
 
 ## Run
 
@@ -27,7 +27,7 @@ With `ENABLE_EVAL=true`, `POST /api/eval/actors` creates customers, restaurants 
 
 **What if acceptance is late?** Offers expire in 30 seconds. The accept transaction checks `expires_at`; expired offers return `409 OFFER_EXPIRED`, are deleted by the worker, and the order is requeued for the next nearest rider.
 
-**How do location writes scale?** The hot path upserts one latest-location row per rider, and appends a compact history row indexed by rider and time. Offline riders are excluded when their last ping exceeds 60 seconds. At larger scale, replace the location adapter with Redis GEO (latest) and partitioned PostGIS/history storage without changing HTTP contracts.
+**How do location writes scale?** The hot path upserts one latest-location row per rider, updates its SQLite R-tree entry, and appends a compact history row indexed by rider and time. Dispatch first bounds its search through the R-tree, then calculates exact distance. Offline riders are excluded when their last ping exceeds 60 seconds. At larger scale, replace the location adapter with Redis GEO (latest) and partitioned PostGIS/history storage without changing HTTP contracts.
 
 ## SSE tracking
 
@@ -35,7 +35,7 @@ With `ENABLE_EVAL=true`, `POST /api/eval/actors` creates customers, restaurants 
 
 ## Deployment handoff
 
-Set `JWT_SECRET` to a long random value, `WEBHOOK_SECRET=whsec_aiopen_r2_test`, `ENABLE_EVAL=true` for the evaluation deployment, and persistent `DATABASE_PATH`. Use HTTPS and a persistent disk. This workspace has no hosting credentials, so a live deployment URL cannot honestly be provided.
+`render.yaml` prepares a Render **Starter** web service with a 1 GB persistent disk at `/var/data`; it does not use Redis/Render Key Value. Set `WEBHOOK_SECRET=whsec_aiopen_r2_test`. Render generates `JWT_SECRET`; the remaining configured variables are `DATABASE_PATH=/var/data/tomato.db`, `ENABLE_EVAL=true`, and `DISPATCH_RADIUS_KM=8`. Render Free cannot attach a persistent disk, so SQLite data does not survive restarts/redeploys on that plan. This workspace has no hosting credentials, so a live deployment URL cannot honestly be provided.
 
 ## Load simulation
 
