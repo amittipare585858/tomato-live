@@ -1,0 +1,42 @@
+# Tomato Live
+
+Production-oriented dispatch and live tracking backend for the India AI Open Round 2 backend challenge. It has no external runtime package dependencies and runs on Node 22+ using SQLite WAL for a durable local/single-instance deployment. For horizontal production deployment, place the same transactional schema on PostgreSQL and use a shared queue/Redis GEO adapter; SQLite is deliberately a simple deployable default.
+
+## Run
+
+```powershell
+Copy-Item .env.example .env
+$env:ENABLE_EVAL='true'; npm start
+```
+
+`GET /docs` and `GET /openapi.json` provide API documentation. Every normal endpoint requires `Authorization: Bearer <JWT>`. Evaluation actor JWTs are created only when `ENABLE_EVAL=true`. Never enable that flag publicly outside the evaluator environment.
+
+## Accepted order payload
+
+`POST /api/orders` needs `Idempotency-Key`, a customer bearer token, `restaurant_id`, `total`, and location pairs. Coordinates may be `pickup`/`dropoff` objects (`{lat,lng}`) or `pickup_lat`, `pickup_lng`, `dropoff_lat`, `dropoff_lng`. `items` is optional. `customer_id` defaults to the token subject. An identical idempotency key returns the original order.
+
+Order states are `PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED`, plus cancellation before pickup. Payment must be `SUCCEEDED` before `ACCEPTED`; the payment webhook does **not** silently change the order state. Restaurants move orders to ACCEPTED/READY, and assigned riders move them to PICKED_UP/DELIVERED.
+
+## Evaluation hooks
+
+With `ENABLE_EVAL=true`, `POST /api/eval/actors` creates customers, restaurants and riders. Rider locations start near `near`; use the returned role token for subsequent calls. The webhook secret is intentionally `whsec_aiopen_r2_test` as required. Webhook signatures are HMAC-SHA256 of `<unix-seconds>.<raw-body>`, with a five-minute skew window and an idempotent event table.
+
+## Design answers
+
+**How is double assignment prevented?** The dispatcher and offer acceptance run in SQLite transactions. A unique partial index allows only one unaccepted offer per order; acceptance conditionally updates `orders` only when it is still READY and has no rider. Capacity is counted and checked inside the same transaction. A loser in a parallel race sees a conflict.
+
+**What if acceptance is late?** Offers expire in 30 seconds. The accept transaction checks `expires_at`; expired offers return `409 OFFER_EXPIRED`, are deleted by the worker, and the order is requeued for the next nearest rider.
+
+**How do location writes scale?** The hot path upserts one latest-location row per rider, and appends a compact history row indexed by rider and time. Offline riders are excluded when their last ping exceeds 60 seconds. At larger scale, replace the location adapter with Redis GEO (latest) and partitioned PostGIS/history storage without changing HTTP contracts.
+
+## SSE tracking
+
+`GET /api/orders/:id/track` returns `text/event-stream`. It immediately emits an `order` event, then emits on status changes and location pings. Each payload includes status, most recent rider location, and an ETA computed from crow-flight distance at 21 km/h. Connections need the same bearer token as order reads.
+
+## Deployment handoff
+
+Set `JWT_SECRET` to a long random value, `WEBHOOK_SECRET=whsec_aiopen_r2_test`, `ENABLE_EVAL=true` for the evaluation deployment, and persistent `DATABASE_PATH`. Use HTTPS and a persistent disk. This workspace has no hosting credentials, so a live deployment URL cannot honestly be provided.
+
+## Load simulation
+
+With the service running in evaluation mode, run `node scripts/simulate.js`. It creates 100 riders and 300 paid orders in three waves, accepts offers, and completes deliveries while reporting created/completed and violation counts.
