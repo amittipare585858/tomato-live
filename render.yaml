@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: tomato-live-api
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    disk:
+      name: tomato-live-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_PATH
+        value: /var/data/tomato.db
+      - key: ENABLE_EVAL
+        value: "true"
+      - key: DISPATCH_RADIUS_KM
+        value: "8"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        sync: false
