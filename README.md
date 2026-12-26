@@ -53,3 +53,6 @@ With the service running in evaluation mode, run `node scripts/simulate.js`. It 
 - Admin (ADMIN_EMAIL / ADMIN_PASSWORD env vars): sign in to see delay reasons, or GET /api/ops/delays
 - Live load test on the free tier: 300/300 orders assigned and completed in about 57s, 0 double assignments, 0 capacity violations (one run)
 - Data lives in SQLite under /tmp and is lost on restart. The demo map moves the rider in a straight line.
+
+## Payments on the demo page
+Set `UPI_ID` to show a UPI QR code. The QR payment is not verified: order payment is still recorded through the mock signed webhook. Send `add_delivery_fee: true` with an order to add delivery of max(₹30, ₹5 per km).

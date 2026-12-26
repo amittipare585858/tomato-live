@@ -2,7 +2,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
+#paybox{margin-top:20px;border:1px solid var(--line);border-radius:18px;padding:20px;text-align:center}#qr{display:inline-block;padding:12px;background:#fff}#paybox a{color:var(--red);font-weight:800}
 :root{--bg:#fff;--ink:#21140f;--soft:#fdeee8;--red:#d9381e;--gold:#f4b63f;--green:#1d6b45;--line:#f0d9d0;color-scheme:light}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
 header{background:var(--red);color:#fff;padding:16px max(16px,50vw - 434px);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
@@ -39,6 +41,9 @@ ol{list-style:none;margin:0;padding:0}li{border-left:4px solid var(--line);paddi
 <div id="bar"><span id="total"></span><button id="go">Place order</button></div></section>
 <section id="trackView" hidden>
 <div class="status"><div id="now" aria-live="polite">No order yet</div><div id="eta"></div><div id="summary">Pick something from the menu to start.</div></div>
+<div id="paybox" hidden><h2>Pay by UPI</h2><p id="bill"></p><div id="qr"></div><p><a id="upilink">Open in a UPI app</a></p>
+<p><small>Student demo project: no real food is delivered, and payments are not checked automatically.</small></p>
+<button id="paid">I have paid</button> <button id="skip" class="alt" type="button">Continue without paying (demo)</button></div>
 <div class="cols"><div id="map"></div><ol id="steps"></ol></div>
 <form id="chat"><input id="q" placeholder="Ask: where is my order?" aria-label="Ask support" required><button>Ask support</button></form><p id="answer" aria-live="polite"></p>
 </section></div>
@@ -56,6 +61,13 @@ async function api(path,token,body,headers={}){
  const r=await fetch(path,{method:body===undefined?'GET':'POST',body:typeof body==='string'?body:body&&JSON.stringify(body),
   headers:{'content-type':'application/json',...(token&&{authorization:'Bearer '+token}),...headers}});
  const d=await r.json();if(!r.ok)throw Error(d.error.message);return d;}
+async function checkout(order){
+ const {upi_id}=await api('/api/config'),items=cart().reduce((s,x)=>s+x.price*x.qty,0),amt=order.total.toFixed(2);
+ $('#bill').textContent=`Items ₹${items} + delivery ₹${order.total-items} = ₹${order.total}`;
+ $('#qr').innerHTML='';$('#qr').hidden=$('#upilink').hidden=$('#paid').hidden=!upi_id;
+ if(upi_id){const uri=`upi://pay?pa=${encodeURIComponent(upi_id).replace('%40','@')}&pn=Tomato%20Live&am=${amt}&cu=INR&tn=Order%20${order.id.slice(0,8)}`;new QRCode($('#qr'),{text:uri,width:200,height:200});$('#upilink').href=uri;}
+ $('#paybox').hidden=false;$('#now').textContent='Waiting for payment';
+ await new Promise(ok=>$('#paid').onclick=$('#skip').onclick=ok);$('#paybox').hidden=true;}
 async function pay(order){
  const body=JSON.stringify({id:crypto.randomUUID(),type:'payment.succeeded',data:{order_id:order.id,amount:order.total}});
  const t=Math.floor(Date.now()/1000),enc=new TextEncoder();
@@ -70,11 +82,11 @@ async function track(id,token,signal){
  const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
  for(;;){const{value,done}=await rd.read();if(done)return;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
   for(const p of parts){const line=p.split('\n').find(l=>l.startsWith('data: '));if(line)show(JSON.parse(line.slice(6)));}}}
-const DISHES=[['🌯','Paneer tikka wrap','Charred paneer with mint chutney',180],['🍛','Veg biryani','Dum-cooked rice served with raita',220],['🍕','Margherita pizza','Tomato, mozzarella and basil',260],['🥟','Veg momos','Eight steamed momos, spicy dip',120],['☕','Masala chai','Brewed with ginger and cardamom',40],['🍨','Kulfi','Pistachio and saffron',90]];
+const DISHES=[['🍬','Mint candy','A ₹1 treat',1],['🌯','Paneer tikka wrap','Charred paneer with mint chutney',180],['🍛','Veg biryani','Dum-cooked rice served with raita',220],['🍕','Margherita pizza','Tomato, mozzarella and basil',260],['🥟','Veg momos','Eight steamed momos, spicy dip',120],['☕','Masala chai','Brewed with ginger and cardamom',40],['🍨','Kulfi','Pistachio and saffron',90]];
 const qty=DISHES.map(()=>0);let busy=false;
 $('#menu').innerHTML=DISHES.map(([e,n,d,p],i)=>`<article class="dish"><div class="art" aria-hidden="true">${e}</div><div class="info"><b>${n}</b><small>${d}</small><div class="row"><b>₹${p}</b><span class="step"><button data-i="${i}" data-d="-1" aria-label="Remove ${n}">−</button><output>0</output><button data-i="${i}" data-d="1" aria-label="Add ${n}">+</button></span></div></div></article>`).join('');
 const cart=()=>DISHES.map((x,i)=>({name:x[1],price:x[3],qty:qty[i]})).filter(x=>x.qty);
-const total=()=>{const c=cart(),n=c.reduce((s,x)=>s+x.qty,0),t=c.reduce((s,x)=>s+x.price*x.qty,0);$('#total').textContent=n?`${n} item${n>1?'s':''}, ₹${t}`:'Your cart is empty';$('#go').disabled=!t||busy;};
+const total=()=>{const c=cart(),n=c.reduce((s,x)=>s+x.qty,0),t=c.reduce((s,x)=>s+x.price*x.qty,0);$('#total').textContent=n?`${n} item${n>1?'s':''}, ₹${t} + delivery`:'Your cart is empty';$('#go').disabled=!t||busy;};
 $('#menu').onclick=e=>{const d=e.target.dataset;if(!d.d)return;qty[d.i]=Math.min(10,Math.max(0,qty[d.i]+ +d.d));e.target.parentNode.querySelector('output').textContent=qty[d.i];total();};
 total();
 const route=()=>{const t=location.hash==='#track';$('#menuView').hidden=t;$('#trackView').hidden=!t;document.querySelectorAll('nav a').forEach(x=>x.toggleAttribute('aria-current',x.hash===(t?'#track':'#menu-page')));scrollTo(0,0);};
@@ -110,10 +122,10 @@ $('#go').onclick=async()=>{
   const home=await here(),shop={lat:home.lat+.012+Math.random()*.004,lng:home.lng-.012};showMap(shop,home);
   const a=await api('/api/eval/actors',null,{riders:1,restaurants:1,customers:0,near:shop});
   const [rider]=a.riders,[rest]=a.restaurants,me=user;
-  const o=await api('/api/orders',me.token,{restaurant_id:rest.id,items:cart(),pickup:shop,dropoff:home},{'idempotency-key':crypto.randomUUID()});
+  const o=await api('/api/orders',me.token,{restaurant_id:rest.id,items:cart(),add_delivery_fee:true,pickup:shop,dropoff:home},{'idempotency-key':crypto.randomUUID()});
   current=o.id;show(o);track(o.id,me.token,stop.signal).catch(()=>{});
   const status=async(s,tok)=>show(await api(`/api/orders/${o.id}/status`,tok,{status:s}));
-  await pay(o);await status('ACCEPTED',rest.token);await sleep(800);await status('READY',rest.token);
+  await checkout(o);await pay(o);await status('ACCEPTED',rest.token);await sleep(800);await status('READY',rest.token);
   $('#now').textContent='Finding a rider';
   let offer;for(let i=0;i<80&&!offer;i++){await sleep(500);offer=(await api(`/api/riders/${rider.id}/offers`,rider.token)).offers[0];}
   if(!offer)throw Error('No rider offer arrived');
