@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tomato Live</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f7f9f5;--ink:#17261d;--map:#dbe5d8;--road:#fff;--red:#c8321f;--green:#2f6b3c;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:20px}h1{margin:0;font-size:2.4rem;font-weight:800;color:var(--red)}
+#map{position:relative;height:320px;margin:16px 0;border-radius:14px;overflow:hidden;background:var(--map) linear-gradient(var(--road) 10px,transparent 10px) 0 40px/100% 80px;}
+#map:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--road) 10px,transparent 10px) 50px 0/110px 100%}
+.pin{position:absolute;transform:translate(-50%,-50%);padding:4px 10px;border-radius:99px;background:var(--ink);color:#fff;font-size:.85rem;white-space:nowrap}
+#rider{background:var(--red);transition:left .8s linear,top .8s linear;z-index:1}
+#now{font-size:1.5rem;font-weight:700}ol{padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}
+li{padding:4px 10px;border-radius:6px;background:var(--map)}li.on{background:var(--green);color:#fff}
+button{font:700 1rem inherit;border:0;border-radius:8px;padding:12px 20px;background:var(--red);color:#fff;cursor:pointer}button:disabled{opacity:.5}
+button:focus-visible{outline:3px solid var(--ink)}a{color:var(--green)}
+</style>
+<main>
+<h1>Tomato Live</h1>
+<p>Place a demo order and watch a rider bring it from the kitchen to your door.</p>
+<div id="map"><span class="pin" style="left:20%;top:30%">Restaurant</span><span class="pin" style="left:80%;top:75%">You</span><span class="pin" id="rider" hidden>Rider</span></div>
+<div id="now" aria-live="polite">No order yet</div><div id="eta"></div>
+<ol id="steps"></ol>
+<button id="go">Place demo order</button>
+<p id="answer"></p>
+<p><a href="/docs">API documentation</a></p>
+</main>
+<script>
+const $=s=>document.querySelector(s),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const STEPS=['PLACED','ACCEPTED','READY','PICKED_UP','DELIVERED'];
+const NAMES=['Order placed','Accepted','Food ready','On the way','Delivered'];
+$('#steps').innerHTML=NAMES.map(n=>`<li>${n}</li>`).join('');
+const show=o=>{const i=STEPS.indexOf(o.status);$('#now').textContent=NAMES[i]||o.status;
+ document.querySelectorAll('li').forEach((l,k)=>l.classList.toggle('on',k<=i));
+ $('#eta').textContent=o.eta_minutes?`Arriving in about ${o.eta_minutes} min`:'';};
+async function api(path,token,body,headers={}){
+ const r=await fetch(path,{method:body===undefined?'GET':'POST',body:typeof body==='string'?body:body&&JSON.stringify(body),
+  headers:{'content-type':'application/json',...(token&&{authorization:'Bearer '+token}),...headers}});
+ const d=await r.json();if(!r.ok)throw Error(d.error.message);return d;}
+async function pay(order){
+ const body=JSON.stringify({id:crypto.randomUUID(),type:'payment.succeeded',data:{order_id:order.id,amount:order.total}});
+ const t=Math.floor(Date.now()/1000),enc=new TextEncoder();
+ // public test secret from the problem statement: demo only
+ const key=await crypto.subtle.importKey('raw',enc.encode('whsec_aiopen_r2_test'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const mac=await crypto.subtle.sign('HMAC',key,enc.encode(`${t}.${body}`));
+ const v1=[...new Uint8Array(mac)].map(b=>b.toString(16).padStart(2,'0')).join('');
+ await api('/api/payments/webhook',null,body,{'x-signature':`t=${t},v1=${v1}`});}
+// SSE read with fetch so the token stays in a header
+async function track(id,token,signal){
+ const r=await fetch(`/api/orders/${id}/track`,{headers:{authorization:'Bearer '+token},signal});
+ const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
+ for(;;){const{value,done}=await rd.read();if(done)return;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
+  for(const p of parts){const line=p.split('\n').find(l=>l.startsWith('data: '));if(line)show(JSON.parse(line.slice(6)));}}}
+$('#go').onclick=async()=>{
+ const btn=$('#go'),stop=new AbortController();btn.disabled=true;$('#answer').textContent='';$('#rider').hidden=true;
+ try{
+  // a fresh spot each run, so earlier demo riders are not picked
+  const shop={lat:10+Math.random()*15,lng:70+Math.random()*15},home={lat:shop.lat-.02,lng:shop.lng+.02};
+  const a=await api('/api/eval/actors',null,{riders:1,restaurants:1,customers:1,near:shop});
+  const [rider]=a.riders,[rest]=a.restaurants,[me]=a.customers;
+  const o=await api('/api/orders',me.token,{restaurant_id:rest.id,total:250,pickup:shop,dropoff:home},{'idempotency-key':crypto.randomUUID()});
+  show(o);track(o.id,me.token,stop.signal).catch(()=>{});
+  const status=async(s,tok)=>show(await api(`/api/orders/${o.id}/status`,tok,{status:s}));
+  await pay(o);await status('ACCEPTED',rest.token);await sleep(800);await status('READY',rest.token);
+  $('#now').textContent='Finding a rider';
+  let offer;for(let i=0;i<40&&!offer;i++){await sleep(500);offer=(await api(`/api/riders/${rider.id}/offers`,rider.token)).offers[0];}
+  if(!offer)throw Error('No rider offer arrived');
+  await api(`/api/riders/${rider.id}/offers/${offer.offer_id}/accept`,rider.token,{});
+  const move=async f=>{const el=$('#rider');el.hidden=false;el.style.left=20+60*f+'%';el.style.top=30+45*f+'%';
+   await api(`/api/riders/${rider.id}/location`,rider.token,{location:{lat:shop.lat-.02*f,lng:shop.lng+.02*f}});};
+  await move(0);await status('PICKED_UP',rider.token);
+  for(let i=1;i<=10;i++){await sleep(900);await move(i/10);
+   if(i===5)$('#answer').textContent='Support: '+(await api('/api/support/ask',me.token,{order_id:o.id,question:'Where is my order?'})).answer;}
+  await status('DELIVERED',rider.token);
+ }catch(e){$('#now').textContent='Demo stopped: '+e.message+'. Try again.';}
+ stop.abort();btn.disabled=false;};
+</script></html>
