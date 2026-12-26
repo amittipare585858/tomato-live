@@ -1,20 +1,32 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tomato Live</title>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#f7f9f5;--ink:#17261d;--map:#dbe5d8;--road:#fff;--red:#c8321f;--green:#2f6b3c;color-scheme:light}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif}
-main{max-width:720px;margin:auto;padding:20px}h1{margin:0;font-size:2.4rem;font-weight:800;color:var(--red)}
-#map{position:relative;height:320px;margin:16px 0;border-radius:14px;overflow:hidden;background:var(--map) linear-gradient(var(--road) 10px,transparent 10px) 0 40px/100% 80px;}
-#map:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--road) 10px,transparent 10px) 50px 0/110px 100%}
-.pin{position:absolute;transform:translate(-50%,-50%);padding:4px 10px;border-radius:99px;background:var(--ink);color:#fff;font-size:.85rem;white-space:nowrap}
+:root{--bg:#fff;--ink:#21140f;--soft:#fdeee8;--red:#d9381e;--gold:#f4b63f;--green:#1d6b45;--line:#f0d9d0;color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
+header{background:var(--red);color:#fff;padding:16px max(16px,50vw - 434px);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+h1,h2{font-family:'Young Serif',serif;font-weight:400;margin:0}h1{font-size:1.8rem;margin-right:auto}h2{margin:8px 0 16px}
+nav a{color:#fff;text-decoration:none;padding:8px 14px;border-radius:99px;display:inline-block}nav a[aria-current]{background:#fff;color:var(--red);font-weight:800}
+main{max-width:900px;margin:auto;padding:20px 16px 110px}
+button,input{font:inherit}button{border:0;border-radius:99px;padding:11px 20px;background:var(--red);color:#fff;font-weight:800;cursor:pointer}button:disabled{opacity:.45}
+input{width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:10px;margin:4px 0}:focus-visible{outline:3px solid var(--gold)}
+.alt{background:none;color:inherit;text-decoration:underline;padding:8px 0}#auth{max-width:380px;margin:20px auto}#err{color:var(--red)}
+#menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.dish{border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.art{font-size:3.5rem;text-align:center;padding:18px;background:var(--soft)}.info{padding:14px;flex:1;display:flex;flex-direction:column;gap:6px}.info small{opacity:.7;flex:1}
+.row{display:flex;justify-content:space-between;align-items:center}.step button{width:36px;height:36px;padding:0;background:var(--soft);color:var(--red)}.step output{display:inline-block;width:32px;text-align:center}
+#bar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:min(868px,calc(100% - 24px));background:var(--ink);color:#fff;border-radius:99px;padding:10px 10px 10px 22px;display:flex;justify-content:space-between;align-items:center}
+.status{background:var(--green);color:#fff;border-radius:18px;padding:20px}#now{font:1.8rem 'Young Serif',serif}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-top:20px}
+#map{position:relative;min-height:340px;border-radius:18px;overflow:hidden;background:#e4eddc linear-gradient(#fff 12px,transparent 12px) 0 40px/100% 85px}
+#map:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#fff 12px,transparent 12px) 50px 0/105px 100%}
+.pin{position:absolute;transform:translate(-50%,-50%);padding:5px 11px;border-radius:99px;background:var(--ink);color:#fff;font-size:.85rem;white-space:nowrap}
 #rider{background:var(--red);transition:left .8s linear,top .8s linear;z-index:1}
-#now{font-size:1.5rem;font-weight:700}ol{padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}
-li{padding:4px 10px;border-radius:6px;background:var(--map)}li.on{background:var(--green);color:#fff}
-button{font:700 1rem inherit;border:0;border-radius:8px;padding:12px 20px;background:var(--red);color:#fff;cursor:pointer}button:disabled{opacity:.5}
-[hidden]{display:none!important}header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}input,#auth,#app{width:100%}input{font:inherit;padding:11px;border:1px solid #b9c7b6;border-radius:8px;margin:4px 0}#auth{max-width:380px}.alt{background:none;color:var(--green);padding:8px 0}.dish{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--map)}.dish small{display:block;opacity:.7}.dish input{width:64px}.total{font-weight:800;font-size:1.2rem}#err{color:var(--red)}button:focus-visible,input:focus-visible{outline:3px solid var(--ink)}a{color:var(--green)}
+ol{list-style:none;margin:0;padding:0}li{border-left:4px solid var(--line);padding:11px 16px;opacity:.55}li.on{border-color:var(--green);opacity:1;font-weight:800}
+#chat{display:flex;gap:8px;margin-top:20px}#answer{background:var(--soft);border-radius:12px;padding:12px}#answer:empty{display:none}
+@media(prefers-reduced-motion:reduce){#rider{transition:none}}
 </style>
+<header><h1>Tomato Live</h1><nav id="nav" hidden><a href="#menu-page">Menu</a> <a href="#track">Track order</a></nav><button class="alt" id="out" hidden>Sign out</button></header>
 <main>
-<header><h1>Tomato Live</h1><button class="alt" id="out" hidden>Sign out</button></header>
 <form id="auth">
 <h2 id="title">Sign in</h2>
 <input id="name" placeholder="Your name" aria-label="Your name" autocomplete="name" hidden>
@@ -23,21 +35,15 @@ button{font:700 1rem inherit;border:0;border-radius:8px;padding:12px 20px;backgr
 <p id="err" role="alert"></p>
 <button id="submit">Sign in</button> <button type="button" class="alt" id="swap">New here? Create an account</button>
 </form>
-<section id="app" hidden>
-<p id="hello"></p>
-<h2>Today at the demo kitchen</h2>
-<div id="menu"></div>
-<p class="total" id="total"></p>
-<button id="go">Place order</button>
-<h2>Your delivery</h2>
-<div id="map"><span class="pin" style="left:20%;top:30%">Restaurant</span><span class="pin" style="left:80%;top:75%">You</span><span class="pin" id="rider" hidden>Rider</span></div>
-<div id="now" aria-live="polite">No order yet</div><div id="eta"></div>
-<ol id="steps"></ol>
-<form id="chat"><input id="q" placeholder="Ask: where is my order? why is it late?" aria-label="Ask support" required><button>Ask support</button></form>
-<p id="answer" aria-live="polite"></p>
-</section>
-<p><a href="/docs">API documentation</a></p>
-</main>
+<div id="app" hidden>
+<section id="menuView"><p id="hello"></p><h2>Today at the demo kitchen</h2><div id="menu"></div>
+<div id="bar"><span id="total"></span><button id="go">Place order</button></div></section>
+<section id="trackView" hidden>
+<div class="status"><div id="now" aria-live="polite">No order yet</div><div id="eta"></div><div id="summary">Pick something from the menu to start.</div></div>
+<div class="cols"><div id="map"><span class="pin" style="left:20%;top:30%">Restaurant</span><span class="pin" style="left:80%;top:75%">You</span><span class="pin" id="rider" hidden>🛵 Rider</span></div><ol id="steps"></ol></div>
+<form id="chat"><input id="q" placeholder="Ask: where is my order?" aria-label="Ask support" required><button>Ask support</button></form><p id="answer" aria-live="polite"></p>
+</section></div>
+<p><a href="/docs">API documentation</a></p></main>
 <script>
 const $=s=>document.querySelector(s),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const STEPS=['PLACED','ACCEPTED','READY','PICKED_UP','DELIVERED'];
@@ -64,13 +70,17 @@ async function track(id,token,signal){
  const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
  for(;;){const{value,done}=await rd.read();if(done)return;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
   for(const p of parts){const line=p.split('\n').find(l=>l.startsWith('data: '));if(line)show(JSON.parse(line.slice(6)));}}}
-const DISHES=[['Paneer tikka wrap','Charred paneer, mint chutney',180],['Veg biryani','Dum-cooked, served with raita',220],['Masala chai','Ginger and cardamom',40]];
-$('#menu').innerHTML=DISHES.map(([n,d,p],i)=>`<label class="dish"><span><b>${n}</b><small>${d}, ₹${p}</small></span><input type="number" min="0" max="10" value="${i?0:1}" aria-label="Quantity of ${n}"></label>`).join('');
-const cart=()=>[...document.querySelectorAll('.dish input')].map((el,i)=>({name:DISHES[i][0],price:DISHES[i][2],qty:Math.max(0,Math.floor(+el.value))})).filter(x=>x.qty);
-const total=()=>{const t=cart().reduce((s,x)=>s+x.price*x.qty,0);$('#total').textContent='Total ₹'+t;$('#go').disabled=!t;};
-$('#menu').oninput=total;total();
+const DISHES=[['🌯','Paneer tikka wrap','Charred paneer with mint chutney',180],['🍛','Veg biryani','Dum-cooked rice served with raita',220],['🍕','Margherita pizza','Tomato, mozzarella and basil',260],['🥟','Veg momos','Eight steamed momos, spicy dip',120],['☕','Masala chai','Brewed with ginger and cardamom',40],['🍨','Kulfi','Pistachio and saffron',90]];
+const qty=DISHES.map(()=>0);let busy=false;
+$('#menu').innerHTML=DISHES.map(([e,n,d,p],i)=>`<article class="dish"><div class="art" aria-hidden="true">${e}</div><div class="info"><b>${n}</b><small>${d}</small><div class="row"><b>₹${p}</b><span class="step"><button data-i="${i}" data-d="-1" aria-label="Remove ${n}">−</button><output>0</output><button data-i="${i}" data-d="1" aria-label="Add ${n}">+</button></span></div></div></article>`).join('');
+const cart=()=>DISHES.map((x,i)=>({name:x[1],price:x[3],qty:qty[i]})).filter(x=>x.qty);
+const total=()=>{const c=cart(),n=c.reduce((s,x)=>s+x.qty,0),t=c.reduce((s,x)=>s+x.price*x.qty,0);$('#total').textContent=n?`${n} item${n>1?'s':''}, ₹${t}`:'Your cart is empty';$('#go').disabled=!t||busy;};
+$('#menu').onclick=e=>{const d=e.target.dataset;if(!d.d)return;qty[d.i]=Math.min(10,Math.max(0,qty[d.i]+ +d.d));e.target.parentNode.querySelector('output').textContent=qty[d.i];total();};
+total();
+const route=()=>{const t=location.hash==='#track';$('#menuView').hidden=t;$('#trackView').hidden=!t;document.querySelectorAll('nav a').forEach(x=>x.toggleAttribute('aria-current',x.hash===(t?'#track':'#menu-page')));scrollTo(0,0);};
+onhashchange=route;route();
 let user=JSON.parse(sessionStorage.getItem('user')||'null'),joining=false,current;
-const render=()=>{$('#auth').hidden=!!user;$('#app').hidden=$('#out').hidden=!user;if(user)$('#hello').textContent='Hello, '+user.name;};
+const render=()=>{$('#auth').hidden=!!user;$('#app').hidden=$('#out').hidden=$('#nav').hidden=!user;if(user)$('#hello').textContent='Hello, '+user.name;};
 render();
 $('#swap').onclick=()=>{joining=!joining;$('#name').hidden=!joining;$('#err').textContent='';
  $('#title').textContent=$('#submit').textContent=joining?'Create account':'Sign in';
@@ -85,7 +95,7 @@ $('#chat').onsubmit=async e=>{e.preventDefault();
  try{$('#answer').textContent=(await api('/api/support/ask',user.token,{order_id:current,question:$('#q').value})).answer;}
  catch(x){$('#answer').textContent=x.message;}};
 $('#go').onclick=async()=>{
- const btn=$('#go'),stop=new AbortController();btn.disabled=true;$('#answer').textContent='';$('#rider').hidden=true;
+ const btn=$('#go'),stop=new AbortController();busy=btn.disabled=true;$('#summary').textContent=cart().map(x=>`${x.qty} × ${x.name}`).join(', ');location.hash='track';$('#answer').textContent='';$('#rider').hidden=true;
  try{
   // a fresh spot each run, so earlier demo riders are not picked
   const shop={lat:10+Math.random()*15,lng:70+Math.random()*15},home={lat:shop.lat-.02,lng:shop.lng+.02};
@@ -105,5 +115,5 @@ $('#go').onclick=async()=>{
   for(let i=1;i<=10;i++){await sleep(900);await move(i/10);}
   await status('DELIVERED',rider.token);
  }catch(e){$('#now').textContent='Demo stopped: '+e.message+'. Try again.';}
- stop.abort();btn.disabled=false;total();};
+ stop.abort();busy=false;total();};
 </script></html>
