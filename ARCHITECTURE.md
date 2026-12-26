@@ -33,5 +33,3 @@ With `GEMINI_API_KEY`, Gemini answers through tool calls on live order data. Oth
 ## Limits and scaling
 One instance only. SQLite in `/tmp` is lost on restart, and SSE connections are held in memory. To scale: a server database with a spatial index, a separate queue and worker, and shared pub/sub for tracking. The demo UPI payment is not verified.
 
-## AI assistance
-This project was built with AI coding assistants (OpenAI Codex and Claude).
