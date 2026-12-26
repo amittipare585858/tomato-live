@@ -11,7 +11,8 @@ const actors=await call('/api/eval/actors',{method:'POST',body:{riders:100,resta
 let ticking=false, movement=0;
 const refreshLocations=async()=>{if(ticking)return;ticking=true;try{movement++;await eachLimit(actors.riders,20,async(rider,i)=>call(`/api/riders/${rider.id}/location`,{method:'POST',token:rider.token,body:{location:{lat:28.6139+((i+movement)%10)*.0001,lng:77.209+((i+movement)%10)*.0001}}}));}finally{ticking=false}};
 let heartbeat;
-let assigned=0, completed=0, doubleAssignments=0, capacityViolations=0;
+let ready=0, assigned=0, completed=0, doubleAssignments=0, capacityViolations=0;
+const progress=setInterval(()=>console.log(`${Math.round((performance.now()-started)/1000)}s: ready ${ready}/300, assigned ${assigned}, completed ${completed}`),10000);
 const seenOrders=new Set(), loads=new Map(actors.riders.map(r=>[r.id,0]));
 try {
   await eachLimit(Array.from({length:300}),10,async(_,i)=>{
@@ -19,6 +20,7 @@ try {
     await webhook(order.id);
     await call(`/api/orders/${order.id}/status`,{method:'POST',token:actors.restaurants[0].token,body:{status:'ACCEPTED'}});
     await call(`/api/orders/${order.id}/status`,{method:'POST',token:actors.restaurants[0].token,body:{status:'READY'}});
+    ready++;
   });
   await refreshLocations();
   heartbeat=setInterval(refreshLocations,5000);
@@ -37,7 +39,7 @@ try {
     });
     if(completed<300)await sleep(250);
   }
-} finally { clearInterval(heartbeat); }
+} finally { clearInterval(heartbeat); clearInterval(progress); }
 const report={orders_created:300,orders_assigned:assigned,orders_completed:completed,time_seconds:Number(((performance.now()-started)/1000).toFixed(2)),double_assignments:doubleAssignments,capacity_violations:capacityViolations};
 console.log(JSON.stringify(report));
 if(assigned!==300||completed!==300||doubleAssignments||capacityViolations)process.exitCode=1;
