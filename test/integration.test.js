@@ -36,7 +36,7 @@ test('payment-gated lifecycle dispatches exactly once', async () => {
   const duplicate=await call(`/api/riders/${picked.rider.id}/offers/${picked.o.offer_id}/accept`,{method:'POST',token:picked.rider.token}); assert.equal(duplicate.status,409);
   const fetched=await call(`/api/orders/${order.data.id}`,{token:customers[0].token}); assert.equal(fetched.status,200); assert.deepEqual(Object.keys(fetched.data).filter(k=>['id','status','total'].includes(k)).sort(),['id','status','total']);
   const support=await call('/api/support/ask',{method:'POST',token:customers[0].token,body:{order_id:order.data.id,question:'where is my order?'}}); assert.equal(support.status,200); assert.equal(support.data.tool_calls[0].name,'get_order');
-  const replay=await fetch(`http://127.0.0.1:${port}/api/payments/webhook`,{method:'POST',headers:{'content-type':'application/json','X-Signature':`t=${stamp},v1=${mac}`},body:raw}); assert.equal(replay.status,200); assert.equal((await replay.json()).duplicate,true);
+  const replay=await fetch(`http://127.0.0.1:${port}/api/payments/webhook`,{method:'POST',headers:{'content-type':'application/json','X-Signature':`t=${stamp},v1=${mac}`},body:raw}); assert.equal(replay.status,409);
   const forged=await fetch(`http://127.0.0.1:${port}/api/payments/webhook`,{method:'POST',headers:{'content-type':'application/json','X-Signature':`t=${stamp},v1=${'0'.repeat(64)}`},body:raw}); assert.equal(forged.status,400);
   const badToken=await call(`/api/orders/${order.data.id}`,{token:'x.y.z'}); assert.equal(badToken.status,401);
   const docs=await fetch(`http://127.0.0.1:${port}/docs`); assert.equal(docs.status,200); assert.match(await docs.text(),/SwaggerUIBundle/);
@@ -58,4 +58,13 @@ test('an expired offer advances to a different rider and locations are indexed',
   const event={id:crypto.randomUUID(),type:'payment.succeeded',data:{order_id:order.data.id,amount:10}},raw=JSON.stringify(event),t=Math.floor(Date.now()/1000),v1=crypto.createHmac('sha256','whsec_aiopen_r2_test').update(`${t}.${raw}`).digest('hex'); await fetch(`http://127.0.0.1:${port}/api/payments/webhook`,{method:'POST',headers:{'content-type':'application/json','X-Signature':`t=${t},v1=${v1}`},body:raw}); await call(`/api/orders/${order.data.id}/status`,{method:'POST',token:actors.data.restaurants[0].token,body:{status:'ACCEPTED'}}); await call(`/api/orders/${order.data.id}/status`,{method:'POST',token:actors.data.restaurants[0].token,body:{status:'READY'}});
   await new Promise(r=>setTimeout(r,1200)); const initial=await Promise.all(actors.data.riders.map(async r=>({r,offers:(await call(`/api/riders/${r.id}/offers`,{token:r.token})).data.offers.filter(offer=>offer.order_id===order.data.id)}))); const first=initial.find(x=>x.offers.length); assert.ok(first);
   let next; for(let attempt=0;attempt<16;attempt++){await new Promise(r=>setTimeout(r,500)); const active=(await Promise.all(actors.data.riders.map(async r=>({r,offers:(await call(`/api/riders/${r.id}/offers`,{token:r.token})).data.offers.filter(offer=>offer.order_id===order.data.id)})))).find(x=>x.offers.length); if(active&&active.offers[0].offer_id!==first.offers[0].offer_id){next=active;break}} assert.ok(next,'a replacement offer should be issued'); assert.notEqual(next.r.id,first.r.id);
+});
+
+test('idempotency keys are per customer and support is rate limited', async () => {
+  const {data}=await call('/api/eval/actors',{method:'POST',body:{riders:0,restaurants:1,customers:2,near:{lat:28.61,lng:77.2}}});
+  const make=c=>call('/api/orders',{method:'POST',token:c.token,headers:{'Idempotency-Key':'same-key'},body:{restaurant_id:data.restaurants[0].id,items:[{price:50,qty:2}]}});
+  const [a,b]=[await make(data.customers[0]),await make(data.customers[1])];
+  assert.equal(a.data.total,100); assert.notEqual(a.data.id,b.data.id);
+  let last; for(let i=0;i<11;i++) last=await call('/api/support/ask',{method:'POST',token:data.customers[0].token,body:{order_id:a.data.id,question:'where is my order?'}});
+  assert.equal(last.status,429);
 });

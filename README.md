@@ -44,3 +44,6 @@ When `OPENAI_API_KEY` is configured, `POST /api/support/ask` uses the OpenAI Res
 ## Load simulation
 
 With the service running in evaluation mode, run `node scripts/simulate.js`. It creates 100 riders and 300 paid orders in three waves, accepts offers, and completes deliveries while reporting created/completed and violation counts.
+
+## Bonus: rate limiting
+`POST /api/support/ask` allows 10 questions per user per minute, then returns 429. Replayed payment events return 409.
