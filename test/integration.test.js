@@ -68,3 +68,10 @@ test('idempotency keys are per customer and support is rate limited', async () =
   let last; for(let i=0;i<11;i++) last=await call('/api/support/ask',{method:'POST',token:data.customers[0].token,body:{order_id:a.data.id,question:'where is my order?'}});
   assert.equal(last.status,429);
 });
+test('register and sign in', async () => {
+  const body={email:'t@example.com',password:'password123'};
+  assert.equal((await call('/api/auth/register',{method:'POST',body})).status,201);
+  assert.equal((await call('/api/auth/register',{method:'POST',body})).status,409);
+  assert.equal((await call('/api/auth/login',{method:'POST',body})).data.role,'customer');
+  assert.equal((await call('/api/auth/login',{method:'POST',body:{...body,password:'wrongpassword'}})).status,401);
+});

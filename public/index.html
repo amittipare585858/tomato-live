@@ -11,16 +11,31 @@ main{max-width:720px;margin:auto;padding:20px}h1{margin:0;font-size:2.4rem;font-
 #now{font-size:1.5rem;font-weight:700}ol{padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}
 li{padding:4px 10px;border-radius:6px;background:var(--map)}li.on{background:var(--green);color:#fff}
 button{font:700 1rem inherit;border:0;border-radius:8px;padding:12px 20px;background:var(--red);color:#fff;cursor:pointer}button:disabled{opacity:.5}
-button:focus-visible{outline:3px solid var(--ink)}a{color:var(--green)}
+[hidden]{display:none!important}header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}input,#auth,#app{width:100%}input{font:inherit;padding:11px;border:1px solid #b9c7b6;border-radius:8px;margin:4px 0}#auth{max-width:380px}.alt{background:none;color:var(--green);padding:8px 0}.dish{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--map)}.dish small{display:block;opacity:.7}.dish input{width:64px}.total{font-weight:800;font-size:1.2rem}#err{color:var(--red)}button:focus-visible,input:focus-visible{outline:3px solid var(--ink)}a{color:var(--green)}
 </style>
 <main>
-<h1>Tomato Live</h1>
-<p>Place a demo order and watch a rider bring it from the kitchen to your door.</p>
+<header><h1>Tomato Live</h1><button class="alt" id="out" hidden>Sign out</button></header>
+<form id="auth">
+<h2 id="title">Sign in</h2>
+<input id="name" placeholder="Your name" aria-label="Your name" autocomplete="name" hidden>
+<input id="email" type="email" placeholder="Email" aria-label="Email" autocomplete="email" required>
+<input id="pass" type="password" placeholder="Password (8 or more characters)" aria-label="Password" minlength="8" required>
+<p id="err" role="alert"></p>
+<button id="submit">Sign in</button> <button type="button" class="alt" id="swap">New here? Create an account</button>
+</form>
+<section id="app" hidden>
+<p id="hello"></p>
+<h2>Today at the demo kitchen</h2>
+<div id="menu"></div>
+<p class="total" id="total"></p>
+<button id="go">Place order</button>
+<h2>Your delivery</h2>
 <div id="map"><span class="pin" style="left:20%;top:30%">Restaurant</span><span class="pin" style="left:80%;top:75%">You</span><span class="pin" id="rider" hidden>Rider</span></div>
 <div id="now" aria-live="polite">No order yet</div><div id="eta"></div>
 <ol id="steps"></ol>
-<button id="go">Place demo order</button>
-<p id="answer"></p>
+<form id="chat"><input id="q" placeholder="Ask: where is my order? why is it late?" aria-label="Ask support" required><button>Ask support</button></form>
+<p id="answer" aria-live="polite"></p>
+</section>
 <p><a href="/docs">API documentation</a></p>
 </main>
 <script>
@@ -49,15 +64,35 @@ async function track(id,token,signal){
  const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
  for(;;){const{value,done}=await rd.read();if(done)return;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
   for(const p of parts){const line=p.split('\n').find(l=>l.startsWith('data: '));if(line)show(JSON.parse(line.slice(6)));}}}
+const DISHES=[['Paneer tikka wrap','Charred paneer, mint chutney',180],['Veg biryani','Dum-cooked, served with raita',220],['Masala chai','Ginger and cardamom',40]];
+$('#menu').innerHTML=DISHES.map(([n,d,p],i)=>`<label class="dish"><span><b>${n}</b><small>${d}, ₹${p}</small></span><input type="number" min="0" max="10" value="${i?0:1}" aria-label="Quantity of ${n}"></label>`).join('');
+const cart=()=>[...document.querySelectorAll('.dish input')].map((el,i)=>({name:DISHES[i][0],price:DISHES[i][2],qty:Math.max(0,Math.floor(+el.value))})).filter(x=>x.qty);
+const total=()=>{const t=cart().reduce((s,x)=>s+x.price*x.qty,0);$('#total').textContent='Total ₹'+t;$('#go').disabled=!t;};
+$('#menu').oninput=total;total();
+let user=JSON.parse(sessionStorage.getItem('user')||'null'),joining=false,current;
+const render=()=>{$('#auth').hidden=!!user;$('#app').hidden=$('#out').hidden=!user;if(user)$('#hello').textContent='Hello, '+user.name;};
+render();
+$('#swap').onclick=()=>{joining=!joining;$('#name').hidden=!joining;$('#err').textContent='';
+ $('#title').textContent=$('#submit').textContent=joining?'Create account':'Sign in';
+ $('#swap').textContent=joining?'Have an account? Sign in':'New here? Create an account';};
+$('#auth').onsubmit=async e=>{e.preventDefault();$('#err').textContent='';
+ try{user=await api('/api/auth/'+(joining?'register':'login'),null,{email:$('#email').value,password:$('#pass').value,name:$('#name').value});
+  sessionStorage.setItem('user',JSON.stringify(user));$('#pass').value='';render();}
+ catch(x){$('#err').textContent=x.message;}};
+$('#out').onclick=()=>{sessionStorage.removeItem('user');location.reload();};
+$('#chat').onsubmit=async e=>{e.preventDefault();
+ if(!current){$('#answer').textContent='Place an order first.';return;}
+ try{$('#answer').textContent=(await api('/api/support/ask',user.token,{order_id:current,question:$('#q').value})).answer;}
+ catch(x){$('#answer').textContent=x.message;}};
 $('#go').onclick=async()=>{
  const btn=$('#go'),stop=new AbortController();btn.disabled=true;$('#answer').textContent='';$('#rider').hidden=true;
  try{
   // a fresh spot each run, so earlier demo riders are not picked
   const shop={lat:10+Math.random()*15,lng:70+Math.random()*15},home={lat:shop.lat-.02,lng:shop.lng+.02};
-  const a=await api('/api/eval/actors',null,{riders:1,restaurants:1,customers:1,near:shop});
-  const [rider]=a.riders,[rest]=a.restaurants,[me]=a.customers;
-  const o=await api('/api/orders',me.token,{restaurant_id:rest.id,total:250,pickup:shop,dropoff:home},{'idempotency-key':crypto.randomUUID()});
-  show(o);track(o.id,me.token,stop.signal).catch(()=>{});
+  const a=await api('/api/eval/actors',null,{riders:1,restaurants:1,customers:0,near:shop});
+  const [rider]=a.riders,[rest]=a.restaurants,me=user;
+  const o=await api('/api/orders',me.token,{restaurant_id:rest.id,items:cart(),pickup:shop,dropoff:home},{'idempotency-key':crypto.randomUUID()});
+  current=o.id;show(o);track(o.id,me.token,stop.signal).catch(()=>{});
   const status=async(s,tok)=>show(await api(`/api/orders/${o.id}/status`,tok,{status:s}));
   await pay(o);await status('ACCEPTED',rest.token);await sleep(800);await status('READY',rest.token);
   $('#now').textContent='Finding a rider';
@@ -67,9 +102,8 @@ $('#go').onclick=async()=>{
   const move=async f=>{const el=$('#rider');el.hidden=false;el.style.left=20+60*f+'%';el.style.top=30+45*f+'%';
    await api(`/api/riders/${rider.id}/location`,rider.token,{location:{lat:shop.lat-.02*f,lng:shop.lng+.02*f}});};
   await move(0);await status('PICKED_UP',rider.token);
-  for(let i=1;i<=10;i++){await sleep(900);await move(i/10);
-   if(i===5)$('#answer').textContent='Support: '+(await api('/api/support/ask',me.token,{order_id:o.id,question:'Where is my order?'})).answer;}
+  for(let i=1;i<=10;i++){await sleep(900);await move(i/10);}
   await status('DELIVERED',rider.token);
  }catch(e){$('#now').textContent='Demo stopped: '+e.message+'. Try again.';}
- stop.abort();btn.disabled=false;};
+ stop.abort();btn.disabled=false;total();};
 </script></html>
