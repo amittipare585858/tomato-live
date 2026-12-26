@@ -35,7 +35,7 @@ With `ENABLE_EVAL=true`, `POST /api/eval/actors` creates customers, restaurants 
 
 ## Support AI
 
-When `OPENAI_API_KEY` is configured, `POST /api/support/ask` uses the OpenAI Responses API with `get_order` and `get_latest_rider_location` function tools. The model receives only the resulting records and is instructed not to invent facts. If the key is absent or an API call fails, the endpoint returns the existing deterministic answer based on those same records. `OPENAI_MODEL` defaults to `gpt-4.1-mini`.
+When `GEMINI_API_KEY` is configured, `POST /api/support/ask` uses the Gemini Responses API with `get_order` and `get_latest_rider_location` function tools. The model receives only the resulting records and is instructed not to invent facts. If the key is absent or an API call fails, the endpoint returns the existing deterministic answer based on those same records. `GEMINI_MODEL` defaults to `gemini-3.8-flash`.
 
 ## Deployment handoff
 
@@ -47,3 +47,9 @@ With the service running in evaluation mode, run `node scripts/simulate.js`. It 
 
 ## Bonus: rate limiting
 `POST /api/support/ask` allows 10 questions per user per minute, then returns 429. Replayed payment events return 409.
+## Live demo
+- App: https://tomato-live-t5rt.onrender.com (create an account, order, track)
+- API docs: https://tomato-live-t5rt.onrender.com/docs
+- Admin (ADMIN_EMAIL / ADMIN_PASSWORD env vars): sign in to see delay reasons, or GET /api/ops/delays
+- Live load test on the free tier: 300/300 orders assigned and completed in about 57s, 0 double assignments, 0 capacity violations (one run)
+- Data lives in SQLite under /tmp and is lost on restart. The demo map moves the rider in a straight line.

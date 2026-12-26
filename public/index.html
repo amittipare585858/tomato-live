@@ -1,5 +1,7 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tomato Live</title>
 <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
 :root{--bg:#fff;--ink:#21140f;--soft:#fdeee8;--red:#d9381e;--gold:#f4b63f;--green:#1d6b45;--line:#f0d9d0;color-scheme:light}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
@@ -17,10 +19,7 @@ input{width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:10
 #bar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:min(868px,calc(100% - 24px));background:var(--ink);color:#fff;border-radius:99px;padding:10px 10px 10px 22px;display:flex;justify-content:space-between;align-items:center}
 .status{background:var(--green);color:#fff;border-radius:18px;padding:20px}#now{font:1.8rem 'Young Serif',serif}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-top:20px}
-#map{position:relative;min-height:340px;border-radius:18px;overflow:hidden;background:#e4eddc linear-gradient(#fff 12px,transparent 12px) 0 40px/100% 85px}
-#map:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#fff 12px,transparent 12px) 50px 0/105px 100%}
-.pin{position:absolute;transform:translate(-50%,-50%);padding:5px 11px;border-radius:99px;background:var(--ink);color:#fff;font-size:.85rem;white-space:nowrap}
-#rider{background:var(--red);transition:left .8s linear,top .8s linear;z-index:1}
+#map{min-height:340px;border-radius:18px;z-index:0}
 ol{list-style:none;margin:0;padding:0}li{border-left:4px solid var(--line);padding:11px 16px;opacity:.55}li.on{border-color:var(--green);opacity:1;font-weight:800}
 #chat{display:flex;gap:8px;margin-top:20px}#answer{background:var(--soft);border-radius:12px;padding:12px}#answer:empty{display:none}
 @media(prefers-reduced-motion:reduce){#rider{transition:none}}
@@ -40,9 +39,10 @@ ol{list-style:none;margin:0;padding:0}li{border-left:4px solid var(--line);paddi
 <div id="bar"><span id="total"></span><button id="go">Place order</button></div></section>
 <section id="trackView" hidden>
 <div class="status"><div id="now" aria-live="polite">No order yet</div><div id="eta"></div><div id="summary">Pick something from the menu to start.</div></div>
-<div class="cols"><div id="map"><span class="pin" style="left:20%;top:30%">Restaurant</span><span class="pin" style="left:80%;top:75%">You</span><span class="pin" id="rider" hidden>🛵 Rider</span></div><ol id="steps"></ol></div>
+<div class="cols"><div id="map"></div><ol id="steps"></ol></div>
 <form id="chat"><input id="q" placeholder="Ask: where is my order?" aria-label="Ask support" required><button>Ask support</button></form><p id="answer" aria-live="polite"></p>
 </section></div>
+<section id="ops" hidden><h2>Delay reasons for open orders</h2><button id="refresh">Refresh</button><pre id="report"></pre></section>
 <p><a href="/docs">API documentation</a></p></main>
 <script>
 const $=s=>document.querySelector(s),sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -80,7 +80,16 @@ total();
 const route=()=>{const t=location.hash==='#track';$('#menuView').hidden=t;$('#trackView').hidden=!t;document.querySelectorAll('nav a').forEach(x=>x.toggleAttribute('aria-current',x.hash===(t?'#track':'#menu-page')));scrollTo(0,0);};
 onhashchange=route;route();
 let user=JSON.parse(sessionStorage.getItem('user')||'null'),joining=false,current;
-const render=()=>{$('#auth').hidden=!!user;$('#app').hidden=$('#out').hidden=$('#nav').hidden=!user;if(user)$('#hello').textContent='Hello, '+user.name;};
+let map,pins={};
+const mark=(key,label,at)=>{if(pins[key])return pins[key].setLatLng(at);pins[key]=L.circleMarker(at,{radius:10,color:key==='rider'?'#d9381e':'#21140f',fillOpacity:.9}).addTo(map).bindTooltip(label,{permanent:true});};
+// your location if you allow it, else a default point
+const here=()=>new Promise(res=>{const d={lat:19.9975,lng:73.7898};if(!navigator.geolocation)return res(d);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude}),()=>res(d),{timeout:5000});});
+function showMap(a,b){if(!map){map=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map);}
+ Object.values(pins).forEach(p=>p.remove());pins={};map.invalidateSize();map.fitBounds([[a.lat,a.lng],[b.lat,b.lng]],{padding:[60,60]});mark('shop','Restaurant',a);mark('home','You',b);}
+async function report(){try{const d=await api('/api/ops/delays',user.token);$('#report').textContent=JSON.stringify(d,null,2);}catch(x){$('#report').textContent=x.message;}}
+$('#refresh').onclick=report;
+const render=()=>{$('#auth').hidden=!!user;$('#app').hidden=$('#out').hidden=$('#nav').hidden=!user;if(user)$('#hello').textContent='Hello, '+user.name;
+ const admin=user?.role==='admin';$('#ops').hidden=!admin;if(admin){$('#app').hidden=$('#nav').hidden=true;report();}};
 render();
 $('#swap').onclick=()=>{joining=!joining;$('#name').hidden=!joining;$('#err').textContent='';
  $('#title').textContent=$('#submit').textContent=joining?'Create account':'Sign in';
@@ -95,10 +104,10 @@ $('#chat').onsubmit=async e=>{e.preventDefault();
  try{$('#answer').textContent=(await api('/api/support/ask',user.token,{order_id:current,question:$('#q').value})).answer;}
  catch(x){$('#answer').textContent=x.message;}};
 $('#go').onclick=async()=>{
- const btn=$('#go'),stop=new AbortController();busy=btn.disabled=true;$('#summary').textContent=cart().map(x=>`${x.qty} × ${x.name}`).join(', ');location.hash='track';$('#answer').textContent='';$('#rider').hidden=true;
+ const btn=$('#go'),stop=new AbortController();busy=btn.disabled=true;$('#summary').textContent=cart().map(x=>`${x.qty} × ${x.name}`).join(', ');location.hash='track';$('#now').textContent='Placing your order';$('#answer').textContent='';
  try{
   // a fresh spot each run, so earlier demo riders are not picked
-  const shop={lat:10+Math.random()*15,lng:70+Math.random()*15},home={lat:shop.lat-.02,lng:shop.lng+.02};
+  const home=await here(),shop={lat:home.lat+.012+Math.random()*.004,lng:home.lng-.012};showMap(shop,home);
   const a=await api('/api/eval/actors',null,{riders:1,restaurants:1,customers:0,near:shop});
   const [rider]=a.riders,[rest]=a.restaurants,me=user;
   const o=await api('/api/orders',me.token,{restaurant_id:rest.id,items:cart(),pickup:shop,dropoff:home},{'idempotency-key':crypto.randomUUID()});
@@ -106,11 +115,11 @@ $('#go').onclick=async()=>{
   const status=async(s,tok)=>show(await api(`/api/orders/${o.id}/status`,tok,{status:s}));
   await pay(o);await status('ACCEPTED',rest.token);await sleep(800);await status('READY',rest.token);
   $('#now').textContent='Finding a rider';
-  let offer;for(let i=0;i<40&&!offer;i++){await sleep(500);offer=(await api(`/api/riders/${rider.id}/offers`,rider.token)).offers[0];}
+  let offer;for(let i=0;i<80&&!offer;i++){await sleep(500);offer=(await api(`/api/riders/${rider.id}/offers`,rider.token)).offers[0];}
   if(!offer)throw Error('No rider offer arrived');
   await api(`/api/riders/${rider.id}/offers/${offer.offer_id}/accept`,rider.token,{});
-  const move=async f=>{const el=$('#rider');el.hidden=false;el.style.left=20+60*f+'%';el.style.top=30+45*f+'%';
-   await api(`/api/riders/${rider.id}/location`,rider.token,{location:{lat:shop.lat-.02*f,lng:shop.lng+.02*f}});};
+  const move=async f=>{const at={lat:shop.lat+(home.lat-shop.lat)*f,lng:shop.lng+(home.lng-shop.lng)*f};mark('rider','Rider',at);
+   await api(`/api/riders/${rider.id}/location`,rider.token,{location:at});};
   await move(0);await status('PICKED_UP',rider.token);
   for(let i=1;i<=10;i++){await sleep(900);await move(i/10);}
   await status('DELIVERED',rider.token);
